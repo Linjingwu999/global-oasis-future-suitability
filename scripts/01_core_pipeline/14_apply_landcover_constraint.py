@@ -19,11 +19,9 @@ from rasterio.vrt import WarpedVRT
 from rasterio.windows import Window
 
 
-WORKSPACE = Path(r"C:\Users\linjingwu\Desktop\python")
-SYNC_ROOT = Path(r"C:\Users\linjingwu\Desktop\跨电脑同步_工作站传输") / "stage17_future_suitability_workstation_20260530"
-PROJECT_ROOT = SYNC_ROOT / "绿洲未来适宜区预测"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-DEFAULT_STAGE17_SUMMARY = SYNC_ROOT / "家里电脑查看_STAGE17结果" / "stage17_constrained_suitability_summary.csv"
+DEFAULT_STAGE17_SUMMARY = PROJECT_ROOT / "outputs" / "stage17_constrained_suitability" / "stage17_constrained_suitability_summary.csv"
 DEFAULT_STAGE17_RASTER_DIR = PROJECT_ROOT / "outputs" / "stage17_constrained_suitability" / "rasters"
 DEFAULT_LANDCOVER_DIR = PROJECT_ROOT / "data" / "landcover" / "stage19_esa_core_30s"
 DEFAULT_CONSTRAINT_SUFFIX = "terrain_oasis100km_river100km_q1cms_up1000km2"

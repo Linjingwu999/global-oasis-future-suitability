@@ -20,10 +20,21 @@ from shapely.prepared import prep
 from shapely.validation import make_valid
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DESKTOP = Path.home() / "Desktop"
-OASIS_BASE = DESKTOP / "绿洲编码最终版"
-DRYLAND_SHP = DESKTOP / "会议相关" / "世界绿洲合并" / "世界绿洲" / "全球干旱区" / "AI0-0.65干旱区.shp"
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = REPOSITORY_ROOT
+OASIS_SOURCE_ROOT_NAME = "全球绿洲几何_最终版_3437_20260727"
+DEFAULT_OASIS_ROOT = REPOSITORY_ROOT / "data" / OASIS_SOURCE_ROOT_NAME
+DEFAULT_DRYLAND_VECTOR = REPOSITORY_ROOT / "data" / "AI0-0.65干旱区.shp"
+EXCLUDED_OASIS_IDS = frozenset(
+    {
+        "ASTR08004",
+        "ASTR08020",
+        "ASTJ10032",
+        "ASTR04013",
+        "ASTR08029",
+        "ASTR08036",
+    }
+)
 
 OUTPUT_DIR = PROJECT_ROOT / "outputs" / "stage02_background_points"
 LOG_DIR = PROJECT_ROOT / "logs"
@@ -36,7 +47,7 @@ BACKGROUND_CSV = OUTPUT_DIR / "background_points_combined.csv"
 BACKGROUND_SUMMARY_CSV = OUTPUT_DIR / "background_sampling_summary.csv"
 BACKGROUND_SUMMARY_XLSX = OUTPUT_DIR / "background_sampling_summary.xlsx"
 BACKGROUND_VALIDATION_CSV = OUTPUT_DIR / "background_spatial_validation.csv"
-BUFFER_CACHE_GPKG = OUTPUT_DIR / "oasis_exclusion_buffer_3000m.gpkg"
+BUFFER_CACHE_GPKG = OUTPUT_DIR / "oasis_exclusion_buffer_3437_3000m.gpkg"
 
 SOURCE_CRS = "EPSG:4326"
 AREA_CRS = "EPSG:6933"
@@ -52,12 +63,21 @@ REGION_NAMES = [
     "亚洲西南部",
     "亚洲中部",
 ]
-REGION_FILES = {name: OASIS_BASE / name / f"{name}.shp" for name in REGION_NAMES}
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="分块生成 AI<0.65 干旱区背景点，并用空间索引排除绿洲缓冲区。"
+    )
+    parser.add_argument(
+        "--oasis-root",
+        default=str(DEFAULT_OASIS_ROOT),
+        help=f"包含九个区域子目录的绿洲源根目录。默认: data/{OASIS_SOURCE_ROOT_NAME}",
+    )
+    parser.add_argument(
+        "--dryland-vector",
+        default=str(DEFAULT_DRYLAND_VECTOR),
+        help="AI<0.65 全球干旱区矢量。默认: data/AI0-0.65干旱区.shp",
     )
     parser.add_argument("--background-ratio", type=float, default=3.0)
     parser.add_argument("--total-background", type=int, default=0)
@@ -69,6 +89,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--reuse-buffer-cache", action="store_true")
     return parser.parse_args()
+
+
+def build_region_files(oasis_root: Path) -> dict[str, Path]:
+    return {name: oasis_root / name / f"{name}.shp" for name in REGION_NAMES}
 
 
 def setup_logging() -> None:
@@ -128,12 +152,12 @@ def read_presence_count() -> int:
     return int(sum(1 for _ in presence_csv.open("r", encoding="utf-8-sig")) - 1)
 
 
-def read_dryland() -> gpd.GeoDataFrame:
-    if not DRYLAND_SHP.exists():
-        raise FileNotFoundError(DRYLAND_SHP)
-    dry = gpd.read_file(DRYLAND_SHP)
+def read_dryland(dryland_vector: Path) -> gpd.GeoDataFrame:
+    if not dryland_vector.exists():
+        raise FileNotFoundError(dryland_vector)
+    dry = gpd.read_file(dryland_vector)
     if dry.crs is None:
-        raise ValueError(f"干旱区文件缺少 CRS: {DRYLAND_SHP}")
+        raise ValueError(f"干旱区文件缺少 CRS: {dryland_vector}")
     if str(dry.crs).upper() not in {"EPSG:4326", "OGC:CRS84"}:
         dry = dry.to_crs(SOURCE_CRS)
     dry = clean_geometries(dry, "AI0-0.65 dryland").to_crs(AREA_CRS)
@@ -146,7 +170,11 @@ def read_dryland() -> gpd.GeoDataFrame:
     return dry
 
 
-def build_oasis_buffers(buffer_m: float, reuse_cache: bool) -> gpd.GeoDataFrame:
+def build_oasis_buffers(
+    buffer_m: float,
+    reuse_cache: bool,
+    region_files: dict[str, Path],
+) -> gpd.GeoDataFrame:
     if reuse_cache and BUFFER_CACHE_GPKG.exists():
         logging.info("Loading existing buffer cache: %s", BUFFER_CACHE_GPKG)
         buffers = gpd.read_file(BUFFER_CACHE_GPKG)
@@ -157,7 +185,7 @@ def build_oasis_buffers(buffer_m: float, reuse_cache: bool) -> gpd.GeoDataFrame:
         return buffers[["Region", "geometry"]].copy()
 
     parts: list[gpd.GeoDataFrame] = []
-    for region, path in REGION_FILES.items():
+    for region, path in region_files.items():
         if not path.exists():
             raise FileNotFoundError(path)
         logging.info("Reading oasis polygons for exclusion: %s", region)
@@ -167,6 +195,9 @@ def build_oasis_buffers(buffer_m: float, reuse_cache: bool) -> gpd.GeoDataFrame:
         if str(gdf.crs).upper() not in {"EPSG:4326", "OGC:CRS84"}:
             gdf = gdf.to_crs(SOURCE_CRS)
         gdf = clean_geometries(gdf, f"oasis_{region}").to_crs(AREA_CRS)
+        if "OasisID" not in gdf.columns:
+            raise ValueError(f"{path} 缺少 OasisID 字段")
+        gdf = gdf[~gdf["OasisID"].astype(str).isin(EXCLUDED_OASIS_IDS)].copy()
         logging.info("Buffering %s features for %s by %.1f m", len(gdf), region, buffer_m)
         buffered = gdf.geometry.buffer(buffer_m, resolution=8)
         part = gpd.GeoDataFrame(
@@ -304,6 +335,9 @@ def validate_background(points_area: gpd.GeoDataFrame, dry: gpd.GeoDataFrame, bu
 
 def main() -> int:
     args = parse_args()
+    oasis_root = Path(args.oasis_root).expanduser()
+    dryland_vector = Path(args.dryland_vector).expanduser()
+    region_files = build_region_files(oasis_root)
     setup_logging()
     state = load_state()
     status = {
@@ -356,10 +390,10 @@ def main() -> int:
         logging.info("Presence points: %s", presence_count)
         logging.info("Target background points: %s", total_background)
 
-        dry = read_dryland()
+        dry = read_dryland(dryland_vector)
         logging.info("Dryland strata: %s", dry[["DrylandStratum", "DrylandAreaKm2"]].to_dict("records"))
 
-        buffers = build_oasis_buffers(args.exclude_buffer_m, args.reuse_buffer_cache)
+        buffers = build_oasis_buffers(args.exclude_buffer_m, args.reuse_buffer_cache, region_files)
         _ = buffers.sindex
         logging.info("Oasis buffer spatial index ready: %s features", len(buffers))
 
@@ -395,7 +429,7 @@ def main() -> int:
                         "TargetInStratum": target,
                         "ExcludeBufferM": args.exclude_buffer_m,
                         "RandomSeed": args.seed,
-                        "SourceDrylandFile": str(DRYLAND_SHP),
+                        "SourceDrylandFile": str(dryland_vector),
                         "SamplingScript": Path(__file__).name,
                     }
                 )

@@ -11,24 +11,18 @@ from typing import Any
 import pandas as pd
 
 
-WORKSPACE = Path(r"C:\Users\linjingwu\Desktop\python")
-PROJECT_ROOT = WORKSPACE / "绿洲未来适宜区预测"
-SYNC_STAGE17_ROOT = (
-    Path(r"C:\Users\linjingwu\Desktop\跨电脑同步_工作站传输")
-    / "stage17_future_suitability_workstation_20260530"
-)
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 DEFAULT_STAGE17_COMPARISON = (
-    SYNC_STAGE17_ROOT
-    / "家里电脑查看_STAGE17结果"
+    PROJECT_ROOT
+    / "outputs"
+    / "stage17_constrained_suitability"
     / "stage17_constraint_sensitivity_comparison.csv"
 )
 DEFAULT_LANDCOVER_SUMMARY = (
-    WORKSPACE
-    / "论文项目_三篇"
-    / "01_全球绿洲智能提取与动态监测"
-    / "03_结果输出"
-    / "GEE_Global_LC_ESA_DW_2020_combined_with_NA"
+    PROJECT_ROOT
+    / "data"
+    / "landcover"
     / "global_with_existing_NA_summary_by_scope_product_class.csv"
 )
 

@@ -29,8 +29,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.utils.class_weight import compute_sample_weight
 
 
-WORKSPACE = Path(r"C:\Users\linjingwu\Desktop\python")
-PROJECT_ROOT = WORKSPACE / "绿洲未来适宜区预测"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LOG_DIR = PROJECT_ROOT / "logs"
 OUT_DIR = PROJECT_ROOT / "outputs" / "stage06_current_worldclim_baseline_models"
 MODEL_DIR = OUT_DIR / "models"

@@ -7,7 +7,6 @@ import json
 import logging
 from typing import Any
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -35,7 +34,6 @@ from _oasis_modeling_common import (
 
 OUT_DIR = PROJECT_ROOT / "outputs" / "stage33_multimodel_ensemble_background_sensitivity"
 TABLE_DIR = OUT_DIR / "tables"
-FIG_DIR = OUT_DIR / "figures"
 MODEL_DIR = OUT_DIR / "models"
 JOB_DIR = OUT_DIR / "job_outputs"
 METRICS_DIR = JOB_DIR / "metrics"
@@ -59,7 +57,7 @@ REPORT_MD = OUT_DIR / "Stage33_多模型集成与背景敏感性分析报告.md"
 
 
 def ensure_dirs() -> None:
-    for path in [OUT_DIR, TABLE_DIR, FIG_DIR, MODEL_DIR, JOB_DIR, METRICS_DIR, PRED_DIR, IMPORTANCE_DIR, BG_DIR, LOG_DIR]:
+    for path in [OUT_DIR, TABLE_DIR, MODEL_DIR, JOB_DIR, METRICS_DIR, PRED_DIR, IMPORTANCE_DIR, BG_DIR, LOG_DIR]:
         path.mkdir(parents=True, exist_ok=True)
 
 
@@ -265,54 +263,6 @@ def run_background_sensitivity(
     return metrics, summary
 
 
-def base_style() -> None:
-    plt.rcParams.update(
-        {
-            "font.family": "DejaVu Sans",
-            "font.size": 8,
-            "axes.spines.top": False,
-            "axes.spines.right": False,
-            "figure.dpi": 150,
-            "savefig.dpi": 600,
-        }
-    )
-
-
-def write_figures(model_summary: pd.DataFrame, bg_summary: pd.DataFrame) -> dict[str, str]:
-    base_style()
-    figures: dict[str, str] = {}
-    if not model_summary.empty:
-        plot_df = model_summary.sort_values("pr_auc_mean", ascending=True)
-        fig, ax = plt.subplots(figsize=(6.6, 3.5))
-        ax.barh(plot_df["model"], plot_df["pr_auc_mean"], color="#4C78A8")
-        ax.set_xlabel("Spatial CV PR-AUC")
-        ax.grid(axis="x", color="#D9D9D9", linewidth=0.5)
-        png = FIG_DIR / "fig_stage33_multimodel_pr_auc.png"
-        svg = FIG_DIR / "fig_stage33_multimodel_pr_auc.svg"
-        fig.savefig(png, bbox_inches="tight", pad_inches=0.02)
-        fig.savefig(svg, bbox_inches="tight", pad_inches=0.02)
-        plt.close(fig)
-        figures["multimodel_pr_auc_png"] = str(png)
-        figures["multimodel_pr_auc_svg"] = str(svg)
-    if not bg_summary.empty:
-        plot_df = bg_summary.sort_values("background_strategy")
-        fig, ax = plt.subplots(figsize=(7.0, 3.3))
-        x = np.arange(len(plot_df))
-        ax.bar(x, plot_df["pr_auc_mean"], color="#6B9E6B")
-        ax.set_xticks(x)
-        ax.set_xticklabels(plot_df["background_strategy"], rotation=30, ha="right")
-        ax.set_ylabel("HGB PR-AUC")
-        ax.grid(axis="y", color="#D9D9D9", linewidth=0.5)
-        png = FIG_DIR / "fig_stage33_background_sensitivity_pr_auc.png"
-        svg = FIG_DIR / "fig_stage33_background_sensitivity_pr_auc.svg"
-        fig.savefig(png, bbox_inches="tight", pad_inches=0.02)
-        fig.savefig(svg, bbox_inches="tight", pad_inches=0.02)
-        plt.close(fig)
-        figures["background_sensitivity_png"] = str(png)
-        figures["background_sensitivity_svg"] = str(svg)
-    return figures
-
-
 def write_report(summary: dict[str, Any], model_summary: pd.DataFrame, ensemble_metrics: pd.DataFrame, bg_summary: pd.DataFrame) -> None:
     lines = [
         "# Stage33 多模型集成与背景敏感性分析报告",
@@ -384,7 +334,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     atomic_write_csv(TABLE_DIR / "stage33_multimodel_feature_importance.csv", model_importance)
     atomic_write_csv(BG_METRICS_CSV, bg_metrics)
     atomic_write_csv(BG_SUMMARY_CSV, bg_summary)
-    figures = write_figures(model_summary_with_ensemble, bg_summary)
 
     model_status = pd.read_csv(MODEL_JOB_STATUS_CSV) if MODEL_JOB_STATUS_CSV.exists() else pd.DataFrame()
     bg_status = pd.read_csv(BG_STATUS_CSV) if BG_STATUS_CSV.exists() else pd.DataFrame()
@@ -412,7 +361,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "background_summary_csv": str(BG_SUMMARY_CSV),
             "model_job_status_csv": str(MODEL_JOB_STATUS_CSV),
             "background_status_csv": str(BG_STATUS_CSV),
-            "figures": figures,
             "log_path": str(LOG_PATH),
         },
         "started_at": json.loads(STATE_JSON.read_text(encoding="utf-8")).get("started_at", ""),

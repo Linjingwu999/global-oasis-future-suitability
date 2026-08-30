@@ -11,13 +11,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from PIL import Image
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 INPUT_CSV = (
     PROJECT_ROOT
     / "outputs"
@@ -27,13 +25,11 @@ INPUT_CSV = (
 FEATURE_IMPORTANCE_CSV = (
     PROJECT_ROOT
     / "outputs"
-    / "stage08_manuscript_figures_and_draft"
-    / "tables"
-    / "feature_importance_summary_for_manuscript.csv"
+    / "stage06_current_worldclim_baseline_models"
+    / "current_worldclim_feature_importance.csv"
 )
 
 OUT_DIR = PROJECT_ROOT / "outputs" / "stage30_environment_factor_collinearity"
-FIG_DIR = OUT_DIR / "figures"
 TABLE_DIR = OUT_DIR / "tables"
 LOG_DIR = PROJECT_ROOT / "logs"
 LOG_PATH = LOG_DIR / "stage30_environment_factor_collinearity.log"
@@ -96,7 +92,6 @@ TASKS = [
     "compute_descriptive_statistics",
     "compute_correlation_matrices",
     "compute_vif_and_selection",
-    "write_figures",
     "write_report_and_summary",
     "integrity_check",
 ]
@@ -108,7 +103,6 @@ def now_iso() -> str:
 
 def ensure_dirs() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    FIG_DIR.mkdir(parents=True, exist_ok=True)
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -199,36 +193,6 @@ class TaskTracker:
         )
 
 
-def base_style() -> None:
-    plt.rcParams.update(
-        {
-            "font.family": "DejaVu Sans",
-            "font.size": 8,
-            "axes.linewidth": 0.8,
-            "axes.spines.top": False,
-            "axes.spines.right": False,
-            "xtick.major.size": 2.5,
-            "ytick.major.size": 2.5,
-            "legend.frameon": False,
-            "figure.dpi": 150,
-            "savefig.dpi": 600,
-        }
-    )
-
-
-def save_figure(fig: plt.Figure, stem: str) -> dict[str, str]:
-    png = FIG_DIR / f"{stem}.png"
-    svg = FIG_DIR / f"{stem}.svg"
-    fig.savefig(png, dpi=600, bbox_inches="tight", pad_inches=0.02, transparent=True)
-    fig.savefig(svg, bbox_inches="tight", pad_inches=0.02, transparent=True)
-    plt.close(fig)
-
-    img = Image.open(png)
-    if not (img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)):
-        raise RuntimeError(f"PNG does not contain transparency: {png}")
-    return {"png": str(png), "svg": str(svg)}
-
-
 def validate_inputs() -> None:
     if not INPUT_CSV.exists():
         raise FileNotFoundError(f"Missing input modeling sample table: {INPUT_CSV}")
@@ -287,12 +251,20 @@ def read_rf_importance() -> pd.DataFrame:
             }
         )
 
-    out = fi.rename(
-        columns={
-            "mean_importance": "rf_mean_importance",
-            "sd_importance": "rf_sd_importance",
-        }
-    )[["feature", "rf_mean_importance", "rf_sd_importance"]]
+    if "mean_importance" in fi.columns:
+        out = fi.rename(
+            columns={
+                "mean_importance": "rf_mean_importance",
+                "sd_importance": "rf_sd_importance",
+            }
+        )[["feature", "rf_mean_importance", "rf_sd_importance"]]
+    else:
+        out = (
+            fi.groupby("feature")["importance"]
+            .agg(["mean", "std"])
+            .reset_index()
+            .rename(columns={"mean": "rf_mean_importance", "std": "rf_sd_importance"})
+        )
     out["rf_rank"] = out["rf_mean_importance"].rank(method="dense", ascending=False).astype(int)
     return out
 
@@ -536,68 +508,6 @@ def write_selected_sample(df: pd.DataFrame, recommendation: pd.DataFrame) -> Pat
     return out_path
 
 
-def plot_correlation_heatmap(corr: pd.DataFrame, stem: str, method_label: str) -> dict[str, str]:
-    base_style()
-    labels = corr.columns.tolist()
-    fig, ax = plt.subplots(figsize=(7.2, 6.2))
-    image = ax.imshow(corr.to_numpy(), cmap="RdBu_r", vmin=-1, vmax=1)
-    ax.set_xticks(np.arange(len(labels)))
-    ax.set_yticks(np.arange(len(labels)))
-    ax.set_xticklabels(labels, rotation=60, ha="right", rotation_mode="anchor")
-    ax.set_yticklabels(labels)
-    for spine in ax.spines.values():
-        spine.set_visible(False)
-    ax.set_xticks(np.arange(-0.5, len(labels), 1), minor=True)
-    ax.set_yticks(np.arange(-0.5, len(labels), 1), minor=True)
-    ax.grid(which="minor", color="white", linestyle="-", linewidth=0.5)
-    ax.tick_params(which="minor", bottom=False, left=False)
-    cbar = fig.colorbar(image, ax=ax, shrink=0.82, pad=0.02)
-    cbar.set_label(f"{method_label} r")
-    return save_figure(fig, stem)
-
-
-def plot_vif(vif_df: pd.DataFrame, stem: str, threshold: float) -> dict[str, str]:
-    base_style()
-    plot_df = vif_df.sort_values("vif", ascending=True).copy()
-    finite_vif = plot_df["vif"].replace([np.inf, -np.inf], np.nan).dropna()
-    cap = max(threshold * 3, float(finite_vif.quantile(0.9))) if not finite_vif.empty else threshold * 3
-    plot_df["vif_plot"] = plot_df["vif"].map(lambda value: min(float(value), cap) if np.isfinite(value) else cap)
-    colors = np.where(plot_df["vif"] > threshold, "#B8554E", "#4C78A8")
-
-    fig, ax = plt.subplots(figsize=(7.0, 5.2))
-    ax.barh(plot_df["feature"], plot_df["vif_plot"], color=colors, alpha=0.9)
-    ax.axvline(threshold, color="#333333", linestyle="--", linewidth=0.9)
-    ax.set_xlabel("Variance inflation factor (VIF)")
-    ax.set_ylabel("")
-    ax.grid(axis="x", color="#D9D9D9", linewidth=0.5)
-    for y, row in enumerate(plot_df.itertuples(index=False)):
-        vif_value = getattr(row, "vif")
-        if pd.notna(vif_value) and (not np.isfinite(vif_value) or vif_value > plot_df["vif_plot"].max() * 0.96):
-            label = " inf" if not np.isfinite(vif_value) else f" {vif_value:.0f}"
-            ax.text(
-                getattr(row, "vif_plot"),
-                y,
-                label,
-                va="center",
-                ha="left",
-                fontsize=6.5,
-                color="#333333",
-            )
-    return save_figure(fig, stem)
-
-
-def plot_selected_vif(recommendation: pd.DataFrame, stem: str, threshold: float) -> dict[str, str]:
-    selected = recommendation[recommendation["decision"] == "selected"].copy()
-    selected = selected.sort_values("vif_final_selected_set", ascending=True)
-    fig, ax = plt.subplots(figsize=(6.2, 3.8))
-    ax.barh(selected["feature"], selected["vif_final_selected_set"], color="#4E8F5B", alpha=0.9)
-    ax.axvline(threshold, color="#333333", linestyle="--", linewidth=0.9)
-    ax.set_xlabel("Final selected-set VIF")
-    ax.set_ylabel("")
-    ax.grid(axis="x", color="#D9D9D9", linewidth=0.5)
-    return save_figure(fig, stem)
-
-
 def write_report(
     df: pd.DataFrame,
     pearson_pairs: pd.DataFrame,
@@ -605,7 +515,6 @@ def write_report(
     vif_all: pd.DataFrame,
     history: pd.DataFrame,
     recommendation: pd.DataFrame,
-    figures: dict[str, dict[str, str]],
     corr_threshold: float,
     vif_threshold: float,
     selected_sample_path: Path,
@@ -719,9 +628,6 @@ def write_report(
             f"- VIF 筛选过程: `{TABLE_DIR / 'stage30_iterative_vif_selection.csv'}`",
             f"- 推荐变量表: `{TABLE_DIR / 'stage30_recommended_predictors.csv'}`",
             f"- 推荐变量清单: `{TABLE_DIR / 'stage30_selected_predictor_list.txt'}`",
-            f"- Pearson 热图 PNG/SVG: `{figures.get('pearson_heatmap', {}).get('png')}` / `{figures.get('pearson_heatmap', {}).get('svg')}`",
-            f"- 全变量 VIF 图 PNG/SVG: `{figures.get('vif_all', {}).get('png')}` / `{figures.get('vif_all', {}).get('svg')}`",
-            f"- 筛选后 VIF 图 PNG/SVG: `{figures.get('vif_selected', {}).get('png')}` / `{figures.get('vif_selected', {}).get('svg')}`",
             "",
             "## 后续建模建议",
             "",
@@ -751,7 +657,6 @@ def write_report(
         "report_md": str(REPORT_MD),
         "selected_sample_csv": str(selected_sample_path),
         "tables_dir": str(TABLE_DIR),
-        "figures": figures,
         "status_csv": str(STATUS_CSV),
         "state_json": str(STATE_JSON),
         "log_path": str(LOG_PATH),
@@ -780,20 +685,6 @@ def integrity_check(summary: dict[str, Any]) -> None:
     for path in required_paths:
         if not path.exists() or path.stat().st_size <= 0:
             raise RuntimeError(f"Required output missing or empty: {path}")
-
-    for figure in summary.get("figures", {}).values():
-        for path_text in figure.values():
-            path = Path(path_text)
-            if not path.exists() or path.stat().st_size <= 0:
-                raise RuntimeError(f"Figure output missing or empty: {path}")
-            if path.suffix.lower() == ".png":
-                img = Image.open(path)
-                if not (
-                    img.mode in ("RGBA", "LA")
-                    or (img.mode == "P" and "transparency" in img.info)
-                ):
-                    raise RuntimeError(f"PNG lacks alpha channel: {path}")
-
 
 def run(force: bool, corr_threshold: float, vif_threshold: float) -> dict[str, Any]:
     ensure_dirs()
@@ -850,30 +741,6 @@ def run(force: bool, corr_threshold: float, vif_threshold: float) -> dict[str, A
             f"Selected {(recommendation['decision'] == 'selected').sum()} predictors.",
         )
 
-        figures: dict[str, dict[str, str]] = {}
-        tracker.update("write_figures", "running", "Exporting transparent PNG/SVG diagnostic figures.")
-        try:
-            figures["pearson_heatmap"] = plot_correlation_heatmap(
-                pearson,
-                "fig_stage30_pearson_correlation_heatmap",
-                "Pearson",
-            )
-            figures["spearman_heatmap"] = plot_correlation_heatmap(
-                spearman,
-                "fig_stage30_spearman_correlation_heatmap",
-                "Spearman",
-            )
-            figures["vif_all"] = plot_vif(vif_all, "fig_stage30_vif_all_predictors", vif_threshold)
-            figures["vif_selected"] = plot_selected_vif(
-                recommendation,
-                "fig_stage30_vif_selected_predictors",
-                vif_threshold,
-            )
-            tracker.update("write_figures", "success", f"Exported {len(figures)} figures.")
-        except Exception as exc:
-            tracker.update("write_figures", "failed", "Figure export failed; tables will still be reported.", traceback.format_exc())
-            logging.exception("Figure export failed: %s", exc)
-
         tracker.update("write_report_and_summary", "running", "Writing Markdown report and JSON summary.")
         summary = write_report(
             df=df,
@@ -882,14 +749,13 @@ def run(force: bool, corr_threshold: float, vif_threshold: float) -> dict[str, A
             vif_all=vif_all,
             history=history,
             recommendation=recommendation,
-            figures=figures,
             corr_threshold=corr_threshold,
             vif_threshold=vif_threshold,
             selected_sample_path=selected_sample_path,
         )
         tracker.update("write_report_and_summary", "success", "Report and summary written.")
 
-        tracker.update("integrity_check", "running", "Checking required output files and PNG alpha channels.")
+        tracker.update("integrity_check", "running", "Checking required output files.")
         integrity_check(summary)
         tracker.update("integrity_check", "success", "All required outputs are present and non-empty.")
         logging.info("Stage30 completed successfully: %s", REPORT_MD)

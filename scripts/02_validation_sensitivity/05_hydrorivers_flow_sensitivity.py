@@ -14,7 +14,7 @@ from typing import Any
 import pandas as pd
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LOG_DIR = PROJECT_ROOT / "logs"
 DEFAULT_STAGE12_STATUS = LOG_DIR / "stage12_region_tile_grid_projection_selected10_hgb_main_status.csv"
 DEFAULT_BASELINE_SUMMARY_JSON = (
@@ -28,15 +28,7 @@ DEFAULT_RUN_LABEL = "selected10_hgb_hydrorivers_flow_sensitivity"
 
 
 def resolve_default_stage17_script() -> Path:
-    candidates = sorted((PROJECT_ROOT / "scripts").glob("17_*.py"))
-    if not candidates:
-        return PROJECT_ROOT / "scripts" / "17_约束未来适宜区_地形约束后处理.py"
-    if len(candidates) == 1:
-        return candidates[0]
-    for candidate in candidates:
-        if "约束" in candidate.name and "地形" in candidate.name:
-            return candidate
-    return candidates[0]
+    return PROJECT_ROOT / "scripts" / "01_core_pipeline" / "11_topographic_constraint.py"
 
 
 DEFAULT_STAGE17_SCRIPT = resolve_default_stage17_script()
@@ -269,14 +261,12 @@ def build_stage17_command(
     oasis_vector = args.oasis_vector or baseline.get("oasis_vector")
     river_vector = args.river_vector or baseline.get("river_vector")
     river_layer = args.river_layer or baseline.get("river_layer")
-    if oasis_vector:
-        cmd.extend(["--oasis-vector", str(oasis_vector)])
-    else:
-        cmd.append("--use-default-oasis-vector")
-    if river_vector:
-        cmd.extend(["--river-vector", str(river_vector)])
-    else:
-        cmd.append("--use-default-river-vector")
+    if not oasis_vector:
+        raise ValueError("An oasis vector is required for the hydrology sensitivity analysis")
+    if not river_vector:
+        raise ValueError("A river vector is required for the hydrology sensitivity analysis")
+    cmd.extend(["--oasis-vector", str(oasis_vector)])
+    cmd.extend(["--river-vector", str(river_vector)])
     if river_layer:
         cmd.extend(["--river-layer", str(river_layer)])
     if args.limit:
@@ -348,7 +338,7 @@ def run_stage17_threshold(
                 stdout=out,
                 stderr=err,
                 text=True,
-                env={**os.environ, "PYTHONUTF8": "1", "OASIS_PROJECT_ROOT": str(PROJECT_ROOT)},
+                env={**os.environ, "PYTHONUTF8": "1"},
             )
         row["exit_code"] = proc.returncode
         row["finished_at"] = now_iso()

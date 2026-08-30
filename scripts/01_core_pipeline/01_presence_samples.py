@@ -20,9 +20,20 @@ from shapely.geometry import Point
 from shapely.validation import make_valid
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DESKTOP = Path.home() / "Desktop"
-OASIS_BASE = DESKTOP / "绿洲编码最终版"
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = REPOSITORY_ROOT
+OASIS_SOURCE_ROOT_NAME = "全球绿洲几何_最终版_3437_20260727"
+DEFAULT_OASIS_ROOT = REPOSITORY_ROOT / "data" / OASIS_SOURCE_ROOT_NAME
+EXCLUDED_OASIS_IDS = frozenset(
+    {
+        "ASTR08004",
+        "ASTR08020",
+        "ASTJ10032",
+        "ASTR04013",
+        "ASTR08029",
+        "ASTR08036",
+    }
+)
 
 OUTPUT_DIR = PROJECT_ROOT / "outputs" / "stage01_presence_samples"
 LOG_DIR = PROJECT_ROOT / "logs"
@@ -44,17 +55,17 @@ SOURCE_CRS = "EPSG:4326"
 AREA_CRS = "EPSG:6933"
 
 DEFAULT_REGIONS = ["阿拉伯半岛"]
-REGION_FILES = {
-    "阿拉伯半岛": OASIS_BASE / "阿拉伯半岛" / "阿拉伯半岛.shp",
-    "北美洲": OASIS_BASE / "北美洲" / "北美洲.shp",
-    "大洋洲": OASIS_BASE / "大洋洲" / "大洋洲.shp",
-    "非洲北部": OASIS_BASE / "非洲北部" / "非洲北部.shp",
-    "非洲南部": OASIS_BASE / "非洲南部" / "非洲南部.shp",
-    "南美洲": OASIS_BASE / "南美洲" / "南美洲.shp",
-    "亚洲东部": OASIS_BASE / "亚洲东部" / "亚洲东部.shp",
-    "亚洲西南部": OASIS_BASE / "亚洲西南部" / "亚洲西南部.shp",
-    "亚洲中部": OASIS_BASE / "亚洲中部" / "亚洲中部.shp",
-}
+REGION_NAMES = [
+    "阿拉伯半岛",
+    "北美洲",
+    "大洋洲",
+    "非洲北部",
+    "非洲南部",
+    "南美洲",
+    "亚洲东部",
+    "亚洲西南部",
+    "亚洲中部",
+]
 
 POLYGON_FIELDS = [
     "OasisID",
@@ -72,6 +83,11 @@ POLYGON_FIELDS = [
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="从非简化绿洲面矢量生成斑块感知 presence 样本点。"
+    )
+    parser.add_argument(
+        "--oasis-root",
+        default=str(DEFAULT_OASIS_ROOT),
+        help=f"包含九个区域子目录的绿洲源根目录。默认: data/{OASIS_SOURCE_ROOT_NAME}",
     )
     parser.add_argument(
         "--regions",
@@ -153,19 +169,23 @@ def setup_logging() -> None:
     )
 
 
-def selected_regions(args: argparse.Namespace) -> list[str]:
+def build_region_files(oasis_root: Path) -> dict[str, Path]:
+    return {name: oasis_root / name / f"{name}.shp" for name in REGION_NAMES}
+
+
+def selected_regions(args: argparse.Namespace, region_files: dict[str, Path]) -> list[str]:
     if args.all_regions:
-        return list(REGION_FILES.keys())
+        return list(region_files.keys())
     regions = [r.strip() for r in args.regions.split(",") if r.strip()]
-    unknown = sorted(set(regions) - set(REGION_FILES))
+    unknown = sorted(set(regions) - set(region_files))
     if unknown:
-        raise ValueError(f"未知区域: {unknown}; 可选: {list(REGION_FILES)}")
+        raise ValueError(f"未知区域: {unknown}; 可选: {list(region_files)}")
     return regions
 
 
-def save_region_index() -> None:
+def save_region_index(region_files: dict[str, Path]) -> None:
     rows = []
-    for region, path in REGION_FILES.items():
+    for region, path in region_files.items():
         rows.append(
             {
                 "Region": region,
@@ -332,8 +352,12 @@ def thin_extra_samples_keep_first(
     return kept, counts
 
 
-def read_region_polygons(region: str, max_patches: int) -> gpd.GeoDataFrame:
-    path = REGION_FILES[region]
+def read_region_polygons(
+    region: str,
+    max_patches: int,
+    region_files: dict[str, Path],
+) -> gpd.GeoDataFrame:
+    path = region_files[region]
     if not path.exists():
         raise FileNotFoundError(path)
     if "simplified10m" in str(path):
@@ -350,6 +374,9 @@ def read_region_polygons(region: str, max_patches: int) -> gpd.GeoDataFrame:
         gdf = gdf.to_crs(SOURCE_CRS)
 
     gdf = clean_geometries(gdf, region)
+    if "OasisID" not in gdf.columns:
+        raise ValueError(f"{path} 缺少 OasisID 字段")
+    gdf = gdf[~gdf["OasisID"].astype(str).isin(EXCLUDED_OASIS_IDS)].copy()
     gdf = gdf.reset_index(drop=False).rename(columns={"index": "SourceFeatureIndex"})
 
     if max_patches and max_patches > 0:
@@ -359,8 +386,12 @@ def read_region_polygons(region: str, max_patches: int) -> gpd.GeoDataFrame:
     return gdf
 
 
-def sample_region(region: str, args: argparse.Namespace) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
-    gdf = read_region_polygons(region, args.max_patches)
+def sample_region(
+    region: str,
+    args: argparse.Namespace,
+    region_files: dict[str, Path],
+) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
+    gdf = read_region_polygons(region, args.max_patches, region_files)
     area_gdf = gdf.to_crs(AREA_CRS)
     area_gdf["PatchAreaKm2"] = area_gdf.geometry.area / 1_000_000.0
     area_gdf["PatchID"] = [f"{region_slug(region)}_{i + 1:06d}" for i in range(len(area_gdf))]
@@ -540,10 +571,12 @@ def write_combined_outputs(regions: list[str]) -> None:
 
 def main() -> int:
     args = parse_args()
+    oasis_root = Path(args.oasis_root).expanduser()
+    region_files = build_region_files(oasis_root)
     setup_logging()
-    save_region_index()
+    save_region_index(region_files)
 
-    regions = selected_regions(args)
+    regions = selected_regions(args, region_files)
     logging.info("Stage 01 presence sampling started")
     logging.info("Selected regions: %s", regions)
     logging.info(
@@ -568,7 +601,7 @@ def main() -> int:
         status = {
             "Region": region,
             "Region_slug": slug,
-            "Polygon_file": str(REGION_FILES[region]),
+            "Polygon_file": str(region_files[region]),
             "Status": "pending",
             "Started_at": "",
             "Finished_at": "",
@@ -604,7 +637,7 @@ def main() -> int:
         write_status(status_rows)
 
         try:
-            points, patch_summary = sample_region(region, args)
+            points, patch_summary = sample_region(region, args, region_files)
             write_region_outputs(region, points, patch_summary)
 
             status.update(

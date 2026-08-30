@@ -5,7 +5,6 @@ import argparse
 import gzip
 import json
 import logging
-import os
 import re
 import traceback
 from dataclasses import dataclass
@@ -17,17 +16,12 @@ import joblib
 import numpy as np
 import pandas as pd
 
-PROJ_DIR = Path(r"C:\Users\linjingwu\anaconda3\Library\share\proj")
-if PROJ_DIR.exists():
-    os.environ["PROJ_LIB"] = str(PROJ_DIR)
-
 import rasterio
 from rasterio.transform import rowcol
 
 
-WORKSPACE = Path(r"C:\Users\linjingwu\Desktop\python")
-PROJECT_ROOT = WORKSPACE / "绿洲未来适宜区预测"
-DATA_ROOT = Path(r"D:\绿洲未来适宜区预测数据")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = PROJECT_ROOT / "data"
 
 FUTURE_DIR = DATA_ROOT / "raw" / "worldclim" / "future_30s"
 INPUT_CSV = (

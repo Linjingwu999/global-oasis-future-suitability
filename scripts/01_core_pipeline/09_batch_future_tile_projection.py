@@ -21,11 +21,10 @@ from shapely.ops import unary_union
 from shapely.validation import make_valid
 
 
-WORKSPACE = Path(r"C:\Users\linjingwu\Desktop\python")
-PROJECT_ROOT = WORKSPACE / "绿洲未来适宜区预测"
-SCRIPT12 = PROJECT_ROOT / "scripts" / "12_未来WorldClim全图适宜性栅格投影_断点试跑.py"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT12 = PROJECT_ROOT / "scripts" / "01_core_pipeline" / "08_project_future_rasters_by_tile.py"
 REGION_INDEX = PROJECT_ROOT / "data" / "region_polygon_index.csv"
-DEFAULT_DRYLAND_MASK = Path.home() / "Desktop" / "会议相关" / "世界绿洲合并" / "世界绿洲" / "全球干旱区" / "AI0-0.65干旱区.shp"
+DEFAULT_DRYLAND_MASK = PROJECT_ROOT / "data" / "AI0-0.65干旱区.shp"
 
 OUT_DIR = PROJECT_ROOT / "outputs" / "stage12_region_tile_grid_projection"
 TABLE_DIR = OUT_DIR / "tables"
@@ -269,8 +268,6 @@ def run_one(args: argparse.Namespace, scenario: dict[str, str], tile: pd.Series)
     ]
     if args.stage10_run_label:
         cmd.extend(["--run-label", args.stage10_run_label])
-    if args.make_figure:
-        cmd.append("--make-figure")
     if args.mask_vector:
         cmd.extend(["--mask-vector", args.mask_vector])
     if args.mask_all_touched:
@@ -278,7 +275,7 @@ def run_one(args: argparse.Namespace, scenario: dict[str, str], tile: pd.Series)
     if args.overwrite:
         cmd.append("--overwrite")
     logging.info("Running tile job: %s", " ".join(cmd))
-    result = subprocess.run(cmd, cwd=str(WORKSPACE), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    result = subprocess.run(cmd, cwd=str(PROJECT_ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace")
     message = (result.stdout + "\n" + result.stderr).strip()
     return ("success" if result.returncode == 0 else "failed", message[-4000:])
 
@@ -417,7 +414,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--block-size", type=int, default=512)
     parser.add_argument("--limit-tiles", type=int, default=None)
     parser.add_argument("--limit-scenarios", type=int, default=None)
-    parser.add_argument("--make-figure", action="store_true")
     parser.add_argument("--overwrite", action="store_true")
     return parser.parse_args()
 

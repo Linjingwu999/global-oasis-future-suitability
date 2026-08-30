@@ -5,7 +5,6 @@ import argparse
 import json
 import logging
 import math
-import os
 import re
 import shutil
 import traceback
@@ -18,17 +17,12 @@ from zipfile import ZipFile
 import numpy as np
 import pandas as pd
 
-PROJ_DIR = Path(r"C:\Users\linjingwu\anaconda3\Library\share\proj")
-if PROJ_DIR.exists():
-    os.environ["PROJ_LIB"] = str(PROJ_DIR)
-
 import rasterio
 from pyproj import Transformer
 
 
-WORKSPACE = Path(r"C:\Users\linjingwu\Desktop\python")
-PROJECT_ROOT = WORKSPACE / "绿洲未来适宜区预测"
-DATA_ROOT = Path(r"D:\绿洲未来适宜区预测数据")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = PROJECT_ROOT / "data"
 
 RAW_CURRENT_DIR = DATA_ROOT / "raw" / "worldclim" / "current_30s"
 PROCESSED_DIR = DATA_ROOT / "processed" / "worldclim" / "current_30s"

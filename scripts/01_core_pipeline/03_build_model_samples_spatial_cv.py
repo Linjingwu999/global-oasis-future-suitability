@@ -19,8 +19,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from shapely.geometry import Point
 
 
-WORKSPACE = Path(r"C:\Users\linjingwu\Desktop\python")
-PROJECT_ROOT = WORKSPACE / "绿洲未来适宜区预测"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LOG_DIR = PROJECT_ROOT / "logs"
 OUT_DIR = PROJECT_ROOT / "outputs" / "stage03_modeling_samples_spatial_cv"
 

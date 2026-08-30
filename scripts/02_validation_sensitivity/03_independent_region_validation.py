@@ -7,7 +7,6 @@ import logging
 from pathlib import Path
 from typing import Any
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -37,7 +36,6 @@ from _oasis_modeling_common import (
 
 OUT_DIR = PROJECT_ROOT / "outputs" / "stage32_independent_validation_extrapolation"
 TABLE_DIR = OUT_DIR / "tables"
-FIG_DIR = OUT_DIR / "figures"
 LORO_DIR = OUT_DIR / "loro_job_outputs"
 EXTRAP_DIR = OUT_DIR / "future_extrapolation_sample_risk"
 
@@ -56,7 +54,7 @@ REPORT_MD = OUT_DIR / "Stage32_独立区域验证与外推风险诊断报告.md"
 
 
 def ensure_dirs() -> None:
-    for path in [OUT_DIR, TABLE_DIR, FIG_DIR, LORO_DIR, EXTRAP_DIR, LOG_DIR]:
+    for path in [OUT_DIR, TABLE_DIR, LORO_DIR, EXTRAP_DIR, LOG_DIR]:
         path.mkdir(parents=True, exist_ok=True)
 
 
@@ -358,54 +356,6 @@ def run_extrapolation(
     return overall, group_summary
 
 
-def base_style() -> None:
-    plt.rcParams.update(
-        {
-            "font.family": "DejaVu Sans",
-            "font.size": 8,
-            "axes.spines.top": False,
-            "axes.spines.right": False,
-            "figure.dpi": 150,
-            "savefig.dpi": 600,
-        }
-    )
-
-
-def write_figures(loro_summary: pd.DataFrame, extrap_overall: pd.DataFrame) -> dict[str, str]:
-    base_style()
-    figures: dict[str, str] = {}
-    if not loro_summary.empty:
-        plot_df = loro_summary.sort_values("pr_auc_mean", ascending=True)
-        fig, ax = plt.subplots(figsize=(6.4, 3.2))
-        ax.barh(plot_df["model"], plot_df["pr_auc_mean"], color="#4C78A8")
-        ax.set_xlabel("Leave-one-region-out PR-AUC")
-        ax.grid(axis="x", color="#D9D9D9", linewidth=0.5)
-        png = FIG_DIR / "fig_stage32_loro_pr_auc_by_model.png"
-        svg = FIG_DIR / "fig_stage32_loro_pr_auc_by_model.svg"
-        fig.savefig(png, bbox_inches="tight", pad_inches=0.02)
-        fig.savefig(svg, bbox_inches="tight", pad_inches=0.02)
-        plt.close(fig)
-        figures["loro_pr_auc_png"] = str(png)
-        figures["loro_pr_auc_svg"] = str(svg)
-    if not extrap_overall.empty:
-        plot_df = extrap_overall.sort_values(["gcm", "ssp", "period"]).copy()
-        plot_df["scenario"] = plot_df["gcm"] + "\n" + plot_df["ssp"] + "\n" + plot_df["period"]
-        fig, ax = plt.subplots(figsize=(max(8.0, len(plot_df) * 0.24), 3.5))
-        ax.plot(np.arange(len(plot_df)), plot_df["strict_extrapolation_rate"], color="#B8554E", marker="o", markersize=2.5, linewidth=1)
-        ax.set_ylabel("Strict extrapolation rate")
-        ax.set_xticks(np.arange(len(plot_df)))
-        ax.set_xticklabels(plot_df["scenario"], rotation=75, ha="right", fontsize=5.5)
-        ax.grid(axis="y", color="#D9D9D9", linewidth=0.5)
-        png = FIG_DIR / "fig_stage32_future_strict_extrapolation_rate.png"
-        svg = FIG_DIR / "fig_stage32_future_strict_extrapolation_rate.svg"
-        fig.savefig(png, bbox_inches="tight", pad_inches=0.02)
-        fig.savefig(svg, bbox_inches="tight", pad_inches=0.02)
-        plt.close(fig)
-        figures["future_extrapolation_png"] = str(png)
-        figures["future_extrapolation_svg"] = str(svg)
-    return figures
-
-
 def write_report(summary: dict[str, Any], loro_summary: pd.DataFrame, extrap_overall: pd.DataFrame) -> None:
     lines = [
         "# Stage32 独立区域验证与外推风险诊断报告",
@@ -461,7 +411,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     extrap_overall, extrap_groups = run_extrapolation(df, features, args)
     atomic_write_csv(EXTRAP_SUMMARY_CSV, extrap_overall)
     atomic_write_csv(EXTRAP_GROUP_SUMMARY_CSV, extrap_groups)
-    figures = write_figures(loro_summary, extrap_overall)
 
     loro_status = pd.read_csv(LORO_STATUS_CSV) if LORO_STATUS_CSV.exists() else pd.DataFrame()
     extrap_status = pd.read_csv(EXTRAP_STATUS_CSV) if EXTRAP_STATUS_CSV.exists() else pd.DataFrame()
@@ -488,7 +437,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "extrapolation_sample_dir": str(EXTRAP_DIR),
             "loro_status_csv": str(LORO_STATUS_CSV),
             "extrapolation_status_csv": str(EXTRAP_STATUS_CSV),
-            "figures": figures,
             "log_path": str(LOG_PATH),
         },
         "started_at": json.loads(STATE_JSON.read_text(encoding="utf-8")).get("started_at", ""),

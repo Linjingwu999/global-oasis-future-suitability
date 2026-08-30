@@ -5,7 +5,6 @@ import gzip
 import json
 import logging
 import math
-import os
 import re
 import traceback
 from dataclasses import dataclass
@@ -37,13 +36,9 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.utils.class_weight import compute_sample_weight
 
 
-PROJ_DIR = Path(r"C:\Users\linjingwu\anaconda3\Library\share\proj")
-if PROJ_DIR.exists():
-    os.environ.setdefault("PROJ_LIB", str(PROJ_DIR))
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LOG_DIR = PROJECT_ROOT / "logs"
-DATA_ROOT = Path(r"D:\绿洲未来适宜区预测数据")
+DATA_ROOT = PROJECT_ROOT / "data"
 FUTURE_WORLDCLIM_DIR = DATA_ROOT / "raw" / "worldclim" / "future_30s"
 
 CURRENT_MODELING_CSV = (

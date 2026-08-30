@@ -26,7 +26,7 @@ from sklearn.metrics import (
 )
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = PROJECT_ROOT / "outputs" / "stage59_field_survey_control_validation"
 TABLE_DIR = OUT_DIR / "tables"
 LOG_DIR = PROJECT_ROOT / "logs"
@@ -38,7 +38,7 @@ SUMMARY_JSON = OUT_DIR / "stage59_field_survey_control_validation_summary.json"
 
 MODEL_DIR = PROJECT_ROOT / "outputs" / "stage31_selected_predictor_models" / "models"
 STAGE02_DIR = PROJECT_ROOT / "outputs" / "stage02_background_points"
-FIELD_SEARCH_ROOT = Path.home() / "Desktop" / "ESSD"
+FIELD_SEARCH_ROOT = PROJECT_ROOT / "data" / "field_validation"
 
 DEFAULT_SEED = 20260602
 DEFAULT_CONTROLS_PER_PRESENCE = 3
@@ -96,7 +96,11 @@ def setup_logging() -> None:
 
 
 def import_stage_script(prefix: str, largest: bool = False):
-    candidates = [p for p in (PROJECT_ROOT / "scripts").iterdir() if p.is_file() and p.name.startswith(prefix)]
+    candidates = [
+        p
+        for p in (PROJECT_ROOT / "scripts" / "01_core_pipeline").iterdir()
+        if p.is_file() and p.name.startswith(prefix)
+    ]
     if not candidates:
         raise FileNotFoundError(f"No script found with prefix {prefix!r}")
     if largest:

@@ -9,7 +9,7 @@ from typing import Any
 import pandas as pd
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = PROJECT_ROOT / "outputs" / "stage36_hydrology_landcover_sensitivity"
 TABLE_DIR = OUT_DIR / "tables"
 LOG_DIR = PROJECT_ROOT / "logs"

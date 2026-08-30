@@ -5,7 +5,6 @@ import argparse
 import json
 import logging
 import math
-import os
 import re
 import traceback
 from datetime import datetime
@@ -24,28 +23,11 @@ from shapely.ops import unary_union
 from shapely.validation import make_valid
 
 
-PROJ_DIR = Path(r"C:\Users\linjingwu\anaconda3\Library\share\proj")
-if PROJ_DIR.exists():
-    os.environ["PROJ_LIB"] = str(PROJ_DIR)
-
-def env_path(name: str, default: str | Path) -> Path:
-    return Path(os.environ.get(name, str(default))).expanduser()
-
-
-WORKSPACE = env_path("OASIS_WORKSPACE", r"C:\Users\linjingwu\Desktop\python")
-PROJECT_ROOT = env_path("OASIS_PROJECT_ROOT", WORKSPACE / "绿洲未来适宜区预测")
-DATA_ROOT = env_path("OASIS_DATA_ROOT", r"D:\绿洲未来适宜区预测数据")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = PROJECT_ROOT / "data"
 
 STAGE12_STATUS_CSV = PROJECT_ROOT / "logs" / "stage12_region_tile_grid_projection_status.csv"
 ELEV_TIF = DATA_ROOT / "processed" / "worldclim" / "current_30s" / "elev" / "wc2.1_30s_elev.tif"
-DEFAULT_OASIS_VECTOR = env_path(
-    "OASIS_OASIS_VECTOR",
-    Path.home() / "Desktop" / "会议相关" / "世界绿洲合并" / "世界绿洲" / "世界绿洲-崔.shp",
-)
-DEFAULT_RIVER_VECTOR = env_path(
-    "OASIS_RIVER_VECTOR",
-    Path.home() / "Desktop" / "会议相关" / "世界绿洲合并" / "世界绿洲" / "HydroRIVERS_v10.gdb",
-)
 DEFAULT_RIVER_LAYER = "HydroRIVERS_v10"
 
 OUT_DIR = PROJECT_ROOT / "outputs" / "stage17_constrained_suitability"
@@ -916,11 +898,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-elevation-m", type=float, default=2500.0)
     parser.add_argument("--max-slope-deg", type=float, default=5.0)
     parser.add_argument("--oasis-vector", default=None, help="现有绿洲矢量，用于邻近缓冲约束。")
-    parser.add_argument("--use-default-oasis-vector", action="store_true", help="使用本机默认世界绿洲-崔.shp。")
     parser.add_argument("--oasis-buffer-km", type=float, default=None, help="只保留距现有绿洲 N km 内的阈值适宜区。")
     parser.add_argument("--oasis-all-touched", action="store_true")
     parser.add_argument("--river-vector", default=None, help="水系矢量或 FileGDB，用于水源邻近缓冲约束。")
-    parser.add_argument("--use-default-river-vector", action="store_true", help="使用本机默认 HydroRIVERS_v10.gdb。")
     parser.add_argument("--river-layer", default=DEFAULT_RIVER_LAYER, help="FileGDB 中的水系图层名。")
     parser.add_argument("--river-buffer-km", type=float, default=None, help="只保留距筛选后水系 N km 内的阈值适宜区。")
     parser.add_argument("--min-river-discharge-cms", type=float, default=None, help="按 HydroRIVERS DIS_AV_CMS 过滤过小河流。")
@@ -930,12 +910,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--stop-on-error", action="store_true")
     args = parser.parse_args()
-    if args.use_default_oasis_vector and not args.oasis_vector:
-        args.oasis_vector = str(DEFAULT_OASIS_VECTOR)
-    if args.use_default_river_vector and not args.river_vector:
-        args.river_vector = str(DEFAULT_RIVER_VECTOR)
     if args.river_buffer_km is not None and args.river_buffer_km > 0 and not args.river_vector:
-        parser.error("--river-buffer-km requires --river-vector or --use-default-river-vector.")
+        parser.error("--river-buffer-km requires --river-vector.")
+    if args.oasis_buffer_km is not None and args.oasis_buffer_km > 0 and not args.oasis_vector:
+        parser.error("--oasis-buffer-km requires --oasis-vector.")
     return args
 
 

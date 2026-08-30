@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import re
 import traceback
 from dataclasses import dataclass
@@ -14,33 +13,24 @@ from typing import Any
 
 import joblib
 import geopandas as gpd
-import matplotlib.pyplot as plt
 import numpy as np
 import rasterio
-from matplotlib.colors import LinearSegmentedColormap
-from PIL import Image
 from pyproj import Geod
 from rasterio.features import geometry_mask
 from rasterio.windows import Window, from_bounds
 from shapely.validation import make_valid
 
 
-PROJ_DIR = Path(r"C:\Users\linjingwu\anaconda3\Library\share\proj")
-if PROJ_DIR.exists():
-    os.environ["PROJ_LIB"] = str(PROJ_DIR)
-
-WORKSPACE = Path(r"C:\Users\linjingwu\Desktop\python")
-PROJECT_ROOT = WORKSPACE / "绿洲未来适宜区预测"
-DATA_ROOT = Path(r"D:\绿洲未来适宜区预测数据")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = PROJECT_ROOT / "data"
 
 FUTURE_DIR = DATA_ROOT / "raw" / "worldclim" / "future_30s"
 ELEV_TIF = DATA_ROOT / "processed" / "worldclim" / "current_30s" / "elev" / "wc2.1_30s_elev.tif"
 MODEL_DIR = PROJECT_ROOT / "outputs" / "stage06_current_worldclim_baseline_models" / "models"
-DEFAULT_DRYLAND_MASK = Path.home() / "Desktop" / "会议相关" / "世界绿洲合并" / "世界绿洲" / "全球干旱区" / "AI0-0.65干旱区.shp"
+DEFAULT_DRYLAND_MASK = DATA_ROOT / "AI0-0.65干旱区.shp"
 
 OUT_DIR = PROJECT_ROOT / "outputs" / "stage10_future_grid_projection_pilot"
 RASTER_DIR = OUT_DIR / "rasters"
-FIG_DIR = OUT_DIR / "figures"
 TABLE_DIR = OUT_DIR / "tables"
 LOG_DIR = PROJECT_ROOT / "logs"
 
@@ -176,11 +166,10 @@ def safe_name(text: str) -> str:
 
 
 def configure_paths(args: argparse.Namespace) -> None:
-    global MODEL_DIR, OUT_DIR, RASTER_DIR, FIG_DIR, TABLE_DIR, LOG_PATH, STATE_PATH, STATUS_CSV, SUMMARY_JSON, SUMMARY_CSV, REPORT_MD
+    global MODEL_DIR, OUT_DIR, RASTER_DIR, TABLE_DIR, LOG_PATH, STATE_PATH, STATUS_CSV, SUMMARY_JSON, SUMMARY_CSV, REPORT_MD
     MODEL_DIR = Path(args.model_dir)
     OUT_DIR = Path(args.output_dir)
     RASTER_DIR = OUT_DIR / "rasters"
-    FIG_DIR = OUT_DIR / "figures"
     TABLE_DIR = OUT_DIR / "tables"
     suffix = safe_name(args.run_label) if args.run_label else "stage10_future_grid_projection_pilot"
     LOG_PATH = LOG_DIR / f"{suffix}.log"
@@ -277,30 +266,6 @@ def row_cell_areas_km2(transform: rasterio.Affine, window: Window) -> np.ndarray
         area, _ = geod.polygon_area_perimeter([lon_left, lon_right, lon_right, lon_left], [top, top, bottom, bottom])
         areas[idx] = abs(area) / 1_000_000.0
     return areas
-
-
-def make_figure(probability_tif: Path, scenario: Scenario, bbox_name: str) -> dict[str, str]:
-    FIG_DIR.mkdir(parents=True, exist_ok=True)
-    with rasterio.open(probability_tif) as src:
-        arr = src.read(1, masked=True)
-        extent = [src.bounds.left, src.bounds.right, src.bounds.bottom, src.bounds.top]
-    cmap = LinearSegmentedColormap.from_list("oasis_suitability", ["#F2F0E6", "#9CCB86", "#2E7D59"])
-    fig, ax = plt.subplots(figsize=(5.2, 3.5))
-    im = ax.imshow(arr, extent=extent, origin="upper", cmap=cmap, vmin=0, vmax=1, interpolation="nearest")
-    ax.set_xlabel("Longitude")
-    ax.set_ylabel("Latitude")
-    ax.grid(color="#D9D9D9", linewidth=0.35)
-    cbar = fig.colorbar(im, ax=ax, fraction=0.032, pad=0.02)
-    cbar.set_label("Suitability probability")
-    ax.text(0.01, 0.99, f"{scenario.gcm} {scenario.ssp.upper()} {scenario.period}", transform=ax.transAxes, va="top", ha="left", fontsize=8)
-    png = FIG_DIR / f"fig_stage10_{bbox_name}_{scenario.key}_probability.png"
-    svg = FIG_DIR / f"fig_stage10_{bbox_name}_{scenario.key}_probability.svg"
-    fig.savefig(png, dpi=600, bbox_inches="tight", pad_inches=0.02, transparent=True)
-    fig.savefig(svg, bbox_inches="tight", pad_inches=0.02, transparent=True)
-    plt.close(fig)
-    img = Image.open(png)
-    assert img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info), "PNG lacks transparency"
-    return {"png": str(png), "svg": str(svg)}
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
@@ -445,8 +410,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "probability_tif": str(probability_tif),
         "suitable_tif": str(suitable_tif),
     }
-    figure_paths = make_figure(probability_tif, scenario, bbox_name) if args.make_figure else {}
-    summary["figure"] = figure_paths
     atomic_write_json(SUMMARY_JSON, summary)
     atomic_write_json(STATE_PATH, summary)
     atomic_write_csv(SUMMARY_CSV, [summary])
@@ -471,8 +434,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         f"- 连续概率 GeoTIFF: `{probability_tif}`",
         f"- 阈值适宜区 GeoTIFF: `{suitable_tif}`",
     ]
-    if figure_paths:
-        report_lines.extend(["", "## 图件", "", f"- PNG: `{figure_paths['png']}`", f"- SVG: `{figure_paths['svg']}`"])
     atomic_write_text(REPORT_MD, "\n".join(report_lines))
     write_status("success", "stage10 grid projection completed", summary)
     logging.info("Stage10 completed: %s", json.dumps(summary, ensure_ascii=False))
@@ -496,7 +457,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--mask-vector", default=None, help="Optional polygon vector mask. Pixels outside the mask are written as NoData.")
     parser.add_argument("--use-default-dryland-mask", action="store_true", help="Use the AI0-0.65 global dryland polygon as mask.")
     parser.add_argument("--mask-all-touched", action="store_true")
-    parser.add_argument("--make-figure", action="store_true")
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
     if args.use_default_dryland_mask and not args.mask_vector:
