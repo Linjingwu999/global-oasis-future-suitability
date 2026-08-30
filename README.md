@@ -17,8 +17,7 @@ Data are not included. Obtain WorldClim, HydroRIVERS/HydroSHEDS, and ESA
 WorldCover from their original providers. The sampling scripts expect the
 3,437-feature oasis source root
 `data/全球绿洲几何_最终版_3437_20260727` by default, or accept another location
-through `--oasis-root`. They exclude OasisID values `ASTR08004`, `ASTR08020`,
-`ASTJ10032`, `ASTR04013`, `ASTR08029`, and `ASTR08036`.
+through `--oasis-root`.
 
 ## Use
 

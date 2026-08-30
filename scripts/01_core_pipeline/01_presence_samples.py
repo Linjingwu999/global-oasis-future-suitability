@@ -24,16 +24,6 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 PROJECT_ROOT = REPOSITORY_ROOT
 OASIS_SOURCE_ROOT_NAME = "全球绿洲几何_最终版_3437_20260727"
 DEFAULT_OASIS_ROOT = REPOSITORY_ROOT / "data" / OASIS_SOURCE_ROOT_NAME
-EXCLUDED_OASIS_IDS = frozenset(
-    {
-        "ASTR08004",
-        "ASTR08020",
-        "ASTJ10032",
-        "ASTR04013",
-        "ASTR08029",
-        "ASTR08036",
-    }
-)
 
 OUTPUT_DIR = PROJECT_ROOT / "outputs" / "stage01_presence_samples"
 LOG_DIR = PROJECT_ROOT / "logs"
@@ -376,7 +366,6 @@ def read_region_polygons(
     gdf = clean_geometries(gdf, region)
     if "OasisID" not in gdf.columns:
         raise ValueError(f"{path} 缺少 OasisID 字段")
-    gdf = gdf[~gdf["OasisID"].astype(str).isin(EXCLUDED_OASIS_IDS)].copy()
     gdf = gdf.reset_index(drop=False).rename(columns={"index": "SourceFeatureIndex"})
 
     if max_patches and max_patches > 0:
