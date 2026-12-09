@@ -1,11 +1,7 @@
-geopandas
+joblib
 numpy
 pandas
-rasterio
-shapely
-scikit-learn
-joblib
 pyproj
-pyogrio
-openpyxl
-tabulate
+rasterio
+scikit-learn>=1.6
+threadpoolctl
